@@ -1,35 +1,29 @@
 import csv
 import json
 from pathlib import Path
+from engine import Machine
 
 BLANK = '_'
 ROOT = Path(__file__).resolve().parent / 'local'
 
 
 def run_machine(program, word, head=1, initial='q1', limit=1000000, capture=True):
-    tape = {index: symbol for index, symbol in enumerate(word, 1) if symbol != BLANK}
-    state = initial
+    machine = Machine(program, word, head, initial)
     trace = []
     for step in range(limit + 1):
         if capture:
-            left = min([1, head, *tape.keys()])
-            right = max([len(word), head, *tape.keys()])
-            visible = ''.join(tape.get(index, BLANK) for index in range(left, right + 1))
-            trace.append((step, state, head, tape.get(head, BLANK), left, visible))
-        if state == 'q0':
-            return {'state': state, 'head': head, 'steps': step, 'tape': tape, 'trace': trace}
+            left = min([1, machine.head, *machine.tape.keys()])
+            right = max([len(word), machine.head, *machine.tape.keys()])
+            visible = ''.join(machine.tape.get(index, BLANK) for index in range(left, right + 1))
+            trace.append((step, machine.state, machine.head, machine.symbol, left, visible))
+        result = {'state': machine.state, 'head': machine.head, 'steps': machine.steps,
+                  'tape': machine.tape, 'trace': trace}
+        if machine.halted:
+            return result
         if step == limit:
-            return {'state': state, 'head': head, 'steps': step, 'tape': tape, 'trace': trace, 'limit_reached': True}
-        symbol = tape.get(head, BLANK)
-        if (state, symbol) not in program:
-            raise ValueError(f'Нет команды: {state}, {symbol}, шаг {step}')
-        next_state, written, direction = program[state, symbol]
-        if written == BLANK:
-            tape.pop(head, None)
-        else:
-            tape[head] = written
-        head += {'L': -1, 'R': 1, 'S': 0}[direction]
-        state = next_state
+            result['limit_reached'] = True
+            return result
+        machine.step()
 
 
 def make_program(rows):
